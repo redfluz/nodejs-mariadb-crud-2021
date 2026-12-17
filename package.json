@@ -1,13 +1,19 @@
 {
-  "name": "test",
-  "version": "1",
-  "description": "testing",
+  "name": "nodejs-mariadb-crud-2021",
+  "version": "1.0.0",
+  "description": "Node.js + Express + MariaDB CRUD API",
   "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
   "license": "MIT",
   "dependencies": {
-    "express": "^4.17.1",
-    "lodash": "^4.17.21",
-    "mariadb": "^2.5.4",
-    "nodemon": "^2.0.14"
+    "express": "^5.3.0",
+    "mariadb": "^3.5.6"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }

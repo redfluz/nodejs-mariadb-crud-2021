@@ -1,146 +1,122 @@
-const express = require('express'); // not working import express from 'express';
-const mariadb = require('mariadb'); // not working import mariadb from 'mariadb';
-const _ = require('lodash');
+import express from 'express';
+import mariadb from 'mariadb';
 
-var host = "localhost";
-var user = "youtuber";
-var database = "youtuber";
-var password = "123456";
-var app = express();
+try {
+  process.loadEnvFile();
+} catch {
+  // .env is optional; environment variables can also be set directly.
+}
 
-app.use(express.urlencoded({ extended: true }))
-app.listen(3000);
+const port = process.env.PORT || 3000;
 
-app.post('/', (request, response) => {
-  switch (request.body.mode) {
-    case "create":
-      createRecord(request,response);
-      break;
-    case "read":
-      readRecord(request,response);
-      break;
-    case "update":
-      updateRecord(request,response);
-      break;
-    case "delete":
-      deleteRecord(request,response);
-      break;
-    default:
-      response.status(200).json({ "status": false, "message": "something wrong with routing " });
-      break;
+const pool = mariadb.createPool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'youtuber',
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME || 'youtuber',
+  connectionLimit: 5
+});
+
+const app = express();
+app.use(express.urlencoded({ extended: true }));
+
+const handlers = {
+  create: createRecord,
+  read: readRecord,
+  update: updateRecord,
+  delete: deleteRecord
+};
+
+app.post('/', async (request, response) => {
+  const handler = handlers[request.body.mode];
+  if (!handler) {
+    return response.status(200).json({ "status": false, "message": "something wrong with routing " });
+  }
+
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    await handler(connection, request, response);
+  } catch (err) {
+    if (response.headersSent) {
+      console.log(err.message);
+    } else {
+      response.status(200).json({ "status": false, "message": err.message });
+    }
+  } finally {
+    if (connection) connection.release();
   }
 });
-function createRecord(request,response) {
-  mariadb.createConnection({
-    host: host,
-    database: database,
-    user: user,
-    password: password
-  })
-    .then(conn => {
-      conn.beginTransaction()
-        .then(() => {
-          return conn.query("INSERT INTO person (name,age) VALUES (?,?) ", [request.body.name, request.body.age]);
-        })
-        .then((result) => {
-          // some data we want to aquire . 
-          console.log("Affected Row : " + result.affectedRows);
-          console.log("Insert id : " + result.insertId);
-          console.log("warning status : " + result.warningStatus);
-          conn.commit();
-          response.status(200).json({ "status": true, "message": "record inserted" });
-        })
-        .catch((err) => {
-          console.log(err.message);
-          conn.rollback();
-        })
-    })
-    .catch(err => {
-      response.status(200).json({ "status": false, "message": err.message });
-    });
+
+app.listen(port, () => {
+  console.log(`API listening on http://localhost:${port}`);
+});
+
+async function rollback(connection) {
+  try {
+    await connection.rollback();
+  } catch (err) {
+    console.log("Rollback failed : " + err.message);
+  }
 }
-function readRecord(request,response) {
-  var result = "";
-  mariadb.createConnection({
-    host: host,
-    database: database,
-    user: user,
-    password: password
-  })
-    .then(conn => {
-      result = conn.query("SELECT * FROM person ");
-      console.log(result);
-      _.difference(result['meta']);
-      return result;
-    }).then((result) => {
-      console.log("complete")
-      response.status(200).json({ "status": true, "a": "3", "data": result });
-    })
-    .catch(err => {
-      response.status(200).json({ "status": false, "message": err.message });
-    });
+
+async function createRecord(connection, request, response) {
+  try {
+    await connection.beginTransaction();
+    const result = await connection.query(
+      "INSERT INTO person (name,age) VALUES (?,?) ",
+      [request.body.name, request.body.age]
+    );
+    console.log("Affected Row : " + result.affectedRows);
+    console.log("Insert id : " + result.insertId);
+    await connection.commit();
+    response.status(200).json({ "status": true, "message": "record inserted", "insertId": Number(result.insertId) });
+  } catch (err) {
+    console.log(err.message);
+    await rollback(connection);
+    response.status(200).json({ "status": false, "message": err.message });
+  }
 }
-function updateRecord(request,response) {
-  mariadb.createConnection({
-    host: host,
-    database: database,
-    user: user,
-    password: password
-  })
-    .then(conn => {
-      conn.beginTransaction()
-        .then(() => {
-          // unsure it will work 
-          // using bind parameter
-          return conn.query("UPDATE person SET name=? , age=? WHERE personId = ?  ", [request.body.name, request.body.age, request.body.personId]);
 
-        })
-        .then((result) => {
-          // some data we want to aquire . 
-          console.log("Affected Row : " + result.affectedRows);
-          console.log("Insert id : " + result.insertId);
-          console.log("warning status : " + result.warningStatus);
-          conn.commit();
-          response.status(200).json({ "status": true, "message": "record updated" });
-        })
-        .catch((err) => {
-          console.log(err.message);
-          conn.rollback();
-        })
-    })
-    .catch(err => {
-      response.status(200).json({ "status": false, "message": err.message });
-    });
+async function readRecord(connection, request, response) {
+  try {
+    const result = await connection.query("SELECT * FROM person ");
+    response.status(200).json({ "status": true, "data": result });
+  } catch (err) {
+    response.status(200).json({ "status": false, "message": err.message });
+  }
 }
-function deleteRecord(request,response) {
-  mariadb.createConnection({
-    host: host,
-    database: database,
-    user: user,
-    password: password
-  })
-    .then(conn => {
-      conn.beginTransaction()
-        .then(() => {
 
-          return conn.query("DELETE FROM person WHERE personId = ? ", [request.body.personId]);
+async function updateRecord(connection, request, response) {
+  try {
+    await connection.beginTransaction();
+    const result = await connection.query(
+      "UPDATE person SET name=? , age=? WHERE personId = ?  ",
+      [request.body.name, request.body.age, request.body.personId]
+    );
+    console.log("Affected Row : " + result.affectedRows);
+    await connection.commit();
+    response.status(200).json({ "status": true, "message": "record updated" });
+  } catch (err) {
+    console.log(err.message);
+    await rollback(connection);
+    response.status(200).json({ "status": false, "message": err.message });
+  }
+}
 
-        })
-        .then(() => {
-          // some data we want to aquire . 
-          console.log("Affected Row : " + result.affectedRows);
-          console.log("Insert id : " + result.insertId);
-          console.log("warning status : " + result.warningStatus);
-
-          conn.commit();
-          response.status(200).json({ "status": true, "message": "record deleted" });
-        })
-        .catch((err) => {
-          console.log(err.message);
-          conn.rollback();
-        })
-    })
-    .catch(err => {
-      response.status(200).json({ "status": false, "message": err.message });
-    });
+async function deleteRecord(connection, request, response) {
+  try {
+    await connection.beginTransaction();
+    const result = await connection.query(
+      "DELETE FROM person WHERE personId = ? ",
+      [request.body.personId]
+    );
+    console.log("Affected Row : " + result.affectedRows);
+    await connection.commit();
+    response.status(200).json({ "status": true, "message": "record deleted" });
+  } catch (err) {
+    console.log(err.message);
+    await rollback(connection);
+    response.status(200).json({ "status": false, "message": err.message });
+  }
 }

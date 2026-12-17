@@ -1,0 +1,32 @@
+@baseUrl = http://localhost:3000
+@contentType = application/x-www-form-urlencoded
+
+### Read all records
+POST {{baseUrl}}/
+Content-Type: {{contentType}}
+
+mode=read
+
+### Create a record
+POST {{baseUrl}}/
+Content-Type: {{contentType}}
+
+mode=create&name=Ada&age=36
+
+### Update a record (use a personId returned by read or create)
+POST {{baseUrl}}/
+Content-Type: {{contentType}}
+
+mode=update&personId=1&name=Ada Lovelace&age=37
+
+### Delete a record (use a personId returned by read or create)
+POST {{baseUrl}}/
+Content-Type: {{contentType}}
+
+mode=delete&personId=1
+
+### Unknown mode (error case)
+POST {{baseUrl}}/
+Content-Type: {{contentType}}
+
+mode=unknown
